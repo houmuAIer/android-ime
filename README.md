@@ -1,5 +1,11 @@
 # Sumire (スミレ) — The Privacy-First Japanese Keyboard
 
+> **このリポジトリについて**
+> [KazumaProject/JapaneseKeyboard](https://github.com/KazumaProject/JapaneseKeyboard)（日本語キーボード「Sumire」）を個人でフォークし、ATOK風のテンキー操作とAI変換まわりを自分用に改良しています。私の変更は [`atok-style`](https://github.com/houmuAIer/android-ime/tree/atok-style) ブランチにあり、`main` は本家の取り込み用です。アプリ本体の配布・不具合報告・ライセンスは本家に従います。以下は本家のREADMEをそのまま掲載しています。
+>
+> 主な変更：ATOK風テンキー（左列の並び、削除キーの2段スライド、左下キーのカナ英数・後変換、変換中の左右キーで変換範囲を伸縮、絵文字キーからのスワイプ入力、フリックガイド）、前回選んだ候補・ユーザー辞書を先頭に出す学習、英数字変換ポップアップ・日付候補・クリップボード履歴、AI候補の割り込みによる誤確定の防止、開発版をPlay版と共存させる設定
+
+
 <p align="center">
   <img src="images/demo.gif" width="250" alt="Sumire typing demo"/>
 </p>
