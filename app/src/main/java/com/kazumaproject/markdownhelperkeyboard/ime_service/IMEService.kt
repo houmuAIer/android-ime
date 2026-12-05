@@ -4005,13 +4005,8 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         } else {
             emptyList()
         }
-        // カナ英数（123・ADG・時刻・日付など）は学習・優先表示の対象にしない。
-        // 以前に学習してしまったものはここで学習辞書から消す
-        val eisuOutputs = com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuCandidates.all(input)
-        learnedOutputs.filter { it in eisuOutputs }.forEach { out ->
-            runCatching { learnRepository.deleteByInputAndOutput(input, out) }
-        }
-        val preferred = (learnedOutputs.filterNot { it in eisuOutputs } + userWords)
+        // カナ英数ポップアップで確定したもの（ADG・123・時刻・日付など）も学習済みとして先頭に出す
+        val preferred = (learnedOutputs + userWords)
             .filter { it.isNotEmpty() }
             .distinct()
         if (preferred.isEmpty()) return candidates
@@ -18284,7 +18279,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         return false
     }
 
-    /** [atok-style] カナ英数ポップアップで選んだ文字を、学習せずに確定する **/
+    /** [atok-style] カナ英数ポップアップで選んだ文字を確定する（学習して次回の予測に出す） **/
     private fun atokCommitEisuCandidate(text: String, mainView: MainLayoutBinding) {
         val input = inputString.value
         if (input.isEmpty() || text.isEmpty()) return
@@ -24934,11 +24929,32 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 }
             }
 
+            // [atok-style] カナ英数（ポップアップで選んだ英字・数字・時刻・日付）は自分で選んだ候補として学習し、
+            // 次回から予測・変換候補に出す
+            com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_ATOK_EISU.toInt() -> {
+                if (com.kazumaproject.core.atok.AtokStyle.ENABLED &&
+                    insertString.length == candidate.length.toInt()
+                ) {
+                    recordCandidateLearning(
+                        currentInputMode = currentInputMode,
+                        originalReading = insertString + stringInTail.get(),
+                        segmentReading = insertString,
+                        output = candidate.string,
+                        candidate = candidate,
+                        candidateIndex = position,
+                        complete = stringInTail.get().isEmpty(),
+                        explicitlySelected = true,
+                    )
+                    commitLearnedCandidate(insertString, candidate.string)
+                } else {
+                    commitAndClearInput(candidate.string)
+                }
+            }
+
             9,
             14,
             28,
             30,
-            com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_ATOK_EISU.toInt(),
             CANDIDATE_TYPE_TIME.toInt(),
             CANDIDATE_TYPE_ERA.toInt(),
             CANDIDATE_TYPE_USER_TEMPLATE.toInt(),
@@ -24993,6 +25009,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         candidate: Candidate,
         candidateIndex: Int,
         complete: Boolean,
+        explicitlySelected: Boolean = false,
     ) {
         if (currentInputMode != InputMode.ModeJapanese || !isLearningWriteEnabled()) {
             conversionLearningSession.cancel()
@@ -25007,6 +25024,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 candidateIndex = candidateIndex,
                 leftId = candidate.leftId,
                 rightId = candidate.rightId,
+                explicitlySelected = explicitlySelected,
             )
         )
         if (complete) persistCompletedLearningSession()

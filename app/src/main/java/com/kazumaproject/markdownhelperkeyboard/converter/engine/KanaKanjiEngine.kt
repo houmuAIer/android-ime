@@ -4733,6 +4733,26 @@ class KanaKanjiEngine {
      * @return 時刻の候補リスト。条件に合わない場合は空のリストを返す。
      */
     private fun createCandidatesForTime(input: String): List<Candidate> {
+        if (com.kazumaproject.core.atok.AtokStyle.ENABLED) {
+            // [atok-style] 2〜4桁の分け方をすべて出す（18 → 1時8分、118 → 11時8分・1:18・1時18分）
+            val atok = com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuKanaCore
+                .timeCandidates(input.convertFullWidthNumbersToHalfWidth())
+                .map { text ->
+                    Candidate(
+                        string = text,
+                        type = CANDIDATE_TYPE_TIME,
+                        length = input.length.toUByte(),
+                        score = 8000,
+                        leftId = 1851,
+                        rightId = 1851
+                    )
+                }
+            return (createCandidatesForTimeDefault(input) + atok).distinctBy { it.string }
+        }
+        return createCandidatesForTimeDefault(input)
+    }
+
+    private fun createCandidatesForTimeDefault(input: String): List<Candidate> {
         // 入力が4桁の数字でない場合は早期リターン
         if (!input.matches(Regex("""\d{4}"""))) {
             return emptyList()
@@ -4786,6 +4806,27 @@ class KanaKanjiEngine {
      * @return 月日の候補リスト。条件に合わない場合は空のリストを返す。
      */
     private fun createCandidatesForDateInDigit(input: String): List<Candidate> {
+        if (com.kazumaproject.core.atok.AtokStyle.ENABLED) {
+            // [atok-style] 2〜4桁の分け方をすべて出す（18 → 1月8日、118 → 1月18日・11月8日）
+            val atok = com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuKanaCore
+                .dateCandidates(input.convertFullWidthNumbersToHalfWidth())
+                .filter { it.endsWith("日") }
+                .map { text ->
+                    Candidate(
+                        string = text,
+                        type = 40,
+                        length = input.length.toUByte(),
+                        score = 8000,
+                        leftId = 1851,
+                        rightId = 1851
+                    )
+                }
+            return (createCandidatesForDateInDigitDefault(input) + atok).distinctBy { it.string }
+        }
+        return createCandidatesForDateInDigitDefault(input)
+    }
+
+    private fun createCandidatesForDateInDigitDefault(input: String): List<Candidate> {
         // 入力が3桁または4桁の数字でない場合は早期リターン
         if (!input.matches(Regex("""\d{3,4}"""))) {
             return emptyList()

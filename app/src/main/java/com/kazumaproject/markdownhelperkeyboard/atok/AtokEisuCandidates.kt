@@ -18,10 +18,4 @@ object AtokEisuCandidates {
             katakana = { it.hiraToKata() },
             halfKatakana = { it.toHankakuKatakana() },
         )
-
-    /** カナ英数で作られる候補すべて（学習から除外する判定用） */
-    fun all(input: String): Set<String> {
-        val (half, full) = popup(input)
-        return (half + full).toSet()
-    }
 }

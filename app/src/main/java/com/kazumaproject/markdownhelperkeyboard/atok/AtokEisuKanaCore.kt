@@ -33,11 +33,11 @@ object AtokEisuKanaCore {
     }
 
     /**
-     * 3〜4桁の数字列から時刻表記を作る。
+     * 2〜4桁の数字列から時刻表記を作る（18 → 1時8分、118 → 11時8分・1:18・1時18分）。
      * 「:」表記は分が2桁のときだけ、「時分」表記は時0〜23・分0〜59の分け方をすべて出す。
      */
     fun timeCandidates(digits: String): List<String> {
-        if (digits.length !in 3..4 || !digits.all { it in '0'..'9' }) return emptyList()
+        if (digits.length !in 2..4 || !digits.all { it in '0'..'9' }) return emptyList()
         val colon = mutableListOf<String>()
         val jikan = mutableListOf<String>()
         for (split in digits.length - 1 downTo 1) {
@@ -56,11 +56,11 @@ object AtokEisuKanaCore {
     private val daysInMonth = intArrayOf(31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
     /**
-     * 3〜4桁の数字列から日付表記を作る（1214 → 12月14日 / 12/14、121 → 1月21日・12月1日）。
+     * 2〜4桁の数字列から日付表記を作る（18 → 1月8日 / 1/8、118 → 1月18日・11月8日、1214 → 12月14日）。
      * 月1〜12・その月にある日（2月は29日まで）の分け方をすべて出す。
      */
     fun dateCandidates(digits: String): List<String> {
-        if (digits.length !in 3..4 || !digits.all { it in '0'..'9' }) return emptyList()
+        if (digits.length !in 2..4 || !digits.all { it in '0'..'9' }) return emptyList()
         val kanji = mutableListOf<String>()
         val slash = mutableListOf<String>()
         for (split in 1 until digits.length) {
