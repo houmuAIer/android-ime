@@ -25,6 +25,7 @@ class OtpExtractorTest {
     fun ignoresShorterAndLongerRuns() {
         assertNull(OtpExtractor.extract("12345"))
         assertNull(OtpExtractor.extract("123456789"))
+        // ハイフン区切りの電話番号の各部分（4桁以下）を拾わないこと。番号は実在しないダミー
         assertNull(OtpExtractor.extract("電話 00-0000-0000"))
         assertNull(OtpExtractor.extract(null))
     }
