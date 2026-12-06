@@ -15,7 +15,10 @@ class Application : Application() {
         // MainActivity resolves AppPreference on an I/O dispatcher before building its UI.
         preloadSharedPreferences()
         AppPreference.startInitialization(this)
-        if (BuildConfig.DEBUG) {
+        // Timber のログは入力文字列や変換候補を含むことがあるため、普段のデバッグビルドでは出さない。
+        // 開発用フラグ（-PverboseTextLogging=true でビルド）をオンにしたときだけ出す。
+        // 自分で android.util.Log に出しているログ（EmailOtp など）はこの設定の影響を受けない。
+        if (BuildConfig.DEBUG && BuildConfig.VERBOSE_TEXT_LOGGING) {
             Timber.plant(Timber.DebugTree())
         }
         val dexOutputDir: File = codeCacheDir

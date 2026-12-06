@@ -11705,7 +11705,11 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 true
             ))
             listView.setOnItemClickListener { _, _, position, _ ->
-                Timber.d("candidate long click: $candidate $candidatePosition")
+                Timber.d(
+                    "candidate long click: %s %s",
+                    TextLogFormatter.candidate(candidate),
+                    candidatePosition
+                )
                 val selectedAction = actions.getOrNull(position)
                 when (selectedAction) {
                     CandidateLongPressAction.ForgetLearnedEntry -> {
@@ -21647,7 +21651,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 )
             }
             adapter.setOnItemLongClickListener { candidate, i ->
-                Timber.d("Candidate long tap: $candidate $i")
+                Timber.d("Candidate long tap: %s %d", TextLogFormatter.candidate(candidate), i)
                 if (candidate.isZenzLiveLoadingSlot(inputString.value)) return@setOnItemLongClickListener
                 if (isSelectionActionCandidate(candidate)) return@setOnItemLongClickListener
                 val insertString = inputString.value
@@ -21783,7 +21787,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 )
             }
             adapter.setOnItemLongClickListener { candidate, i ->
-                Timber.d("Candidate long tap: $candidate $i")
+                Timber.d("Candidate long tap: %s %d", TextLogFormatter.candidate(candidate), i)
                 if (candidate.isZenzLiveLoadingSlot(inputString.value)) return@setOnItemLongClickListener
                 if (isSelectionActionCandidate(candidate)) return@setOnItemLongClickListener
                 val insertString = inputString.value
