@@ -3,6 +3,9 @@
     <string name="candidate_badge_calculation">[計算]</string>
     <string name="candidate_badge_otp">[コード]</string>
     <string name="otp_notification_listener_label">通知のワンタイムコード</string>
+    <string name="otp_redacted_channel_name">ワンタイムコードの伏せ字通知</string>
+    <string name="otp_redacted_notice_title">通知の内容が伏せ字で届きました</string>
+    <string name="otp_redacted_notice_text">%1$s の通知が伏せ字で届いたため、ワンタイムコードを読み取れませんでした。</string>
     <string name="candidate_badge_unit_conversion">[換算]</string>
     <string name="candidate_badge_formula_unicode">[文字]</string>
     <string name="candidate_badge_formula_tex">[TeX]</string>

@@ -9,6 +9,8 @@
     <uses-permission
         android:name="android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS"
         tools:ignore="ProtectedPermissions" />
+    <!-- [email-otp] 本文が伏せ字で届いたことを端末の通知で知らせるため（Android 13 以降は実行時に許可が必要） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />

@@ -41,6 +41,62 @@ class OtpExtractorTest {
     }
 
     @Test
+    fun extractsFourToFiveDigitsRightAfterKeyword() {
+        assertEquals("4821", OtpExtractor.extract("認証コード：4821"))
+        assertEquals("48213", OtpExtractor.extract("確認コードは 48213 です"))
+        assertEquals("4821", OtpExtractor.extract("Your verification code is 4821."))
+        assertEquals("9034", OtpExtractor.extract("Code: 9034"))
+        assertEquals("4821", OtpExtractor.extract("認証コード：４８２１"))
+    }
+
+    @Test
+    fun extractsFourToFiveDigitsRightBeforeKeyword() {
+        assertEquals("7310", OtpExtractor.extract("7310 is your verification code"))
+        assertEquals("55102", OtpExtractor.extract("55102 が確認コードです"))
+    }
+
+    @Test
+    fun ignoresFourToFiveDigitsWithoutKeyword() {
+        assertNull(OtpExtractor.extract("会議は 1530 から"))
+        assertNull(OtpExtractor.extract("Order 48213 has shipped"))
+        assertNull(OtpExtractor.extract("encode 4821"))
+    }
+
+    @Test
+    fun ignoresFourToFiveDigitsFarFromKeyword() {
+        assertNull(OtpExtractor.extract("認証コードの送信について。お問い合わせ番号は以下のとおりです 4821"))
+    }
+
+    @Test
+    fun ignoresAmountsAndYearsNearKeyword() {
+        assertNull(OtpExtractor.extract("クーポンコード ¥5000 OFF"))
+        assertNull(OtpExtractor.extract("コード 2026年版"))
+    }
+
+    @Test
+    fun keywordSixDigitBeatsKeywordShortAndShortBeatsBareSixDigit() {
+        assertEquals("246810", OtpExtractor.extract("認証コード：246810（予備 4821）"))
+        assertEquals("4821", OtpExtractor.extract("注文 98765432 のお知らせ。" + " ".repeat(50) + "認証コード：4821"))
+    }
+
+    /**
+     * カード会社のネットショッピング認証メール（本人認証サービス）の本文形式。
+     * 数字はすべてダミー。カード番号の下4桁（キーワード「コード」が近くにない4桁）を拾わず、
+     * 認証コードの6桁を返すこと。
+     */
+    @Test
+    fun cardNetShoppingAuthMailPicksAuthCodeNotCardLastFour() {
+        val body = listOf(
+            "◇カード番号下四桁：1234",
+            "◇ご利用店名：テストショップ",
+            "◇利用金額：JPY 12,345",
+            "◇ReferenceCode：ABC",
+            "◇認証コード：654321",
+        ).joinToString("\n")
+        assertEquals("654321", OtpExtractor.extract(body))
+    }
+
+    @Test
     fun detectsRedactedBody() {
         assertTrue(OtpExtractor.looksRedacted("Sensitive notification content hidden"))
         assertFalse(OtpExtractor.looksRedacted("Your code is 123456"))
@@ -51,6 +107,18 @@ class OtpExtractorTest {
         OtpStore.add("111111", "pkg", nowElapsed = 1_000L, nowWallClock = 0L)
         assertEquals(listOf("111111"), OtpStore.activeCodes(nowElapsed = 1_000L + OtpStore.TTL_MILLIS - 1).map { it.code })
         assertTrue(OtpStore.activeCodes(nowElapsed = 1_000L + OtpStore.TTL_MILLIS).isEmpty())
+    }
+
+    @Test
+    fun nextBoundaryHitsThreeMinutesThenTen() {
+        OtpStore.add("333333", "pkg", nowElapsed = 0L, nowWallClock = 0L)
+        val windows = listOf(OtpStore.TEXT_FIELD_WINDOW_MILLIS, OtpStore.TTL_MILLIS)
+        assertEquals(OtpStore.TEXT_FIELD_WINDOW_MILLIS, OtpStore.millisUntilNextBoundary(windows, nowElapsed = 0L))
+        assertEquals(
+            OtpStore.TTL_MILLIS - OtpStore.TEXT_FIELD_WINDOW_MILLIS - 1,
+            OtpStore.millisUntilNextBoundary(windows, nowElapsed = OtpStore.TEXT_FIELD_WINDOW_MILLIS + 1)
+        )
+        assertNull(OtpStore.millisUntilNextBoundary(windows, nowElapsed = OtpStore.TTL_MILLIS))
     }
 
     @Test

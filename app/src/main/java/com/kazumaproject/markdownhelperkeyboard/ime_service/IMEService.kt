@@ -211,6 +211,7 @@ import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TY
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_USER_TEMPLATE
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_TEXT_MACRO
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_OTP
+import com.kazumaproject.markdownhelperkeyboard.otp.OtpNotificationListenerService
 import com.kazumaproject.markdownhelperkeyboard.otp.OtpStore
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.Candidate
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CandidateConversionSegment
@@ -1136,16 +1137,62 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         applyCandidateStripPresentation(presentation)
     }
 
+    /** [email-otp] 候補に出すコードと、その判断理由（ログ用） */
+    private data class OtpCandidateDecision(
+        val codes: List<OtpStore.OtpCode>,
+        val reason: String,
+    )
+
     /**
-     * [email-otp] 数字系の入力欄で、未確定文字がないとき、保持中のワンタイムコードを候補の先頭に足す。
-     * 未確定文字があるときは足さない（既存候補の position がずれて確定処理を壊さないため）。
+     * [email-otp] いまの入力欄でワンタイムコードを候補に出すかを決める。
+     * - 数字系の欄: 保持中（10分以内）のコードをすべて出す
+     * - それ以外の欄（テキスト・URL・パスワード等）: 受信から 3 分以内のコードだけ出す
+     * - 日付・時刻欄と TYPE_NULL の欄: 出さない
+     * - 未確定文字があるとき: 出さない（既存候補の position がずれて確定処理を壊さないため）
+     */
+    private fun resolveOtpCandidateDecision(
+        nowElapsed: Long = SystemClock.elapsedRealtime()
+    ): OtpCandidateDecision {
+        if (!isInputViewActive) return OtpCandidateDecision(emptyList(), "input view inactive")
+        if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) {
+            return OtpCandidateDecision(emptyList(), "composing text present")
+        }
+        val codes = OtpStore.activeCodes(nowElapsed)
+        if (codes.isEmpty()) return OtpCandidateDecision(emptyList(), "no codes held (none received or all >10min)")
+        val type = currentInputType
+        if (type in otpNumericInputTypes) {
+            return OtpCandidateDecision(codes, "numeric field ($type)")
+        }
+        if (type in otpNeverInputTypes) {
+            return OtpCandidateDecision(emptyList(), "field type excluded ($type)")
+        }
+        val fresh = codes.filter { nowElapsed - it.receivedAtElapsed < OtpStore.TEXT_FIELD_WINDOW_MILLIS }
+        return if (fresh.isEmpty()) {
+            OtpCandidateDecision(emptyList(), "non-numeric field ($type) and all codes older than 3min")
+        } else {
+            OtpCandidateDecision(fresh, "non-numeric field ($type) within 3min of receipt")
+        }
+    }
+
+    private fun logOtpCandidateDecision(trigger: String) {
+        val now = SystemClock.elapsedRealtime()
+        val decision = resolveOtpCandidateDecision(now)
+        val held = OtpStore.activeCodes(now)
+        val ages = held.joinToString(prefix = "[", postfix = "]") { "${(now - it.receivedAtElapsed) / 1000}s" }
+        android.util.Log.d(
+            OtpNotificationListenerService.TAG,
+            "IME $trigger: inputType=0x${Integer.toHexString(currentInputEditorInfo?.inputType ?: 0)} " +
+                "pkg=${currentInputEditorInfo?.packageName} imeType=$currentInputType " +
+                "held=${held.size} ages=$ages show=${decision.codes.size} reason=${decision.reason}"
+        )
+    }
+
+    /**
+     * [email-otp] 未確定文字がないとき、出すと判断したワンタイムコードを候補の先頭に足す。
      */
     private fun withOtpCandidates(candidates: List<Candidate>): List<Candidate> {
-        if (!isInputViewActive) return candidates
-        if (currentInputType !in otpInputTypes) return candidates
-        if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) return candidates
         if (candidates.isNotEmpty() && candidates.isSelectionActionCandidates()) return candidates
-        val codes = OtpStore.activeCodes()
+        val codes = resolveOtpCandidateDecision().codes
         if (codes.isEmpty()) return candidates
         val otpCandidates = codes.map { otp ->
             Candidate(
@@ -1167,15 +1214,23 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         refreshCandidateStripContent()
     }
 
-    /** [email-otp] 保持中コードの増減と、10分の期限切れに合わせて候補バーを描き直す */
+    /**
+     * [email-otp] 保持中コードの増減と、3分（テキスト欄の表示期限）・10分（破棄）の境目で
+     * 候補バーを描き直す
+     */
     private fun startOtpCandidateObserver() {
         otpObserverJob?.cancel()
         otpObserverJob = scope.launch {
             OtpStore.codes.collectLatest { codes ->
-                if (isInputViewActive) refreshCandidateStripContent()
+                if (isInputViewActive) {
+                    refreshCandidateStripContent()
+                    logOtpCandidateDecision("codes changed")
+                }
                 if (codes.isEmpty()) return@collectLatest
                 while (true) {
-                    val wait = OtpStore.millisUntilNextExpiry() ?: break
+                    val wait = OtpStore.millisUntilNextBoundary(
+                        listOf(OtpStore.TEXT_FIELD_WINDOW_MILLIS, OtpStore.TTL_MILLIS)
+                    ) ?: break
                     delay(wait + 50L)
                     if (isInputViewActive) refreshCandidateStripContent()
                 }
@@ -1669,13 +1724,21 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
     private val suggestionProgressReasons = mutableSetOf<SuggestionProgressReason>()
     private var isInputViewActive: Boolean = false
 
-    /** [email-otp] ワンタイムコード候補を出す入力欄の種類（日付・時刻欄は除く） */
-    private val otpInputTypes = setOf(
+    /** [email-otp] 保持中（10分以内）のコードをすべて候補に出す入力欄 */
+    private val otpNumericInputTypes = setOf(
         InputTypeForIME.Number,
         InputTypeForIME.NumberPassword,
         InputTypeForIME.NumberSigned,
         InputTypeForIME.NumberDecimal,
         InputTypeForIME.Phone,
+    )
+
+    /** [email-otp] コードを候補に出さない入力欄（それ以外は受信から3分以内だけ出す） */
+    private val otpNeverInputTypes = setOf(
+        InputTypeForIME.Date,
+        InputTypeForIME.Datetime,
+        InputTypeForIME.Time,
+        InputTypeForIME.TypeNull,
     )
     private var otpObserverJob: Job? = null
     private val _inputString = MutableStateFlow("")
@@ -5694,6 +5757,8 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
 
         updateClipboardPreview()
+        // [email-otp] この入力欄でワンタイムコードを候補に出すか・出さない理由をログに残す
+        logOtpCandidateDecision("onStartInputView restarting=$restarting")
 
         suppressSuggestions = if (showCandidateInPasswordPreference == true) {
             currentInputType.isPassword()

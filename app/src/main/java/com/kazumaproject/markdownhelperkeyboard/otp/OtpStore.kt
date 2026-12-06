@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.asStateFlow
 object OtpStore {
 
     const val TTL_MILLIS: Long = 10 * 60 * 1000L
+
+    /** 数字以外の入力欄（テキスト欄など）でも候補に出すのは、受信からこの時間内だけ */
+    const val TEXT_FIELD_WINDOW_MILLIS: Long = 3 * 60 * 1000L
     private const val MAX_CODES = 5
 
     data class OtpCode(
@@ -59,6 +62,21 @@ object OtpStore {
         return activeCodes(nowElapsed)
             .minOfOrNull { it.receivedAtElapsed + TTL_MILLIS - nowElapsed }
             ?.coerceAtLeast(0L)
+    }
+
+    /**
+     * 保持中のコードについて、受信から [windowsMillis] のいずれかを経過する瞬間のうち
+     * 一番近いものまでのミリ秒。表示条件が変わる境目で候補バーを描き直すために使う
+     */
+    @Synchronized
+    fun millisUntilNextBoundary(
+        windowsMillis: List<Long>,
+        nowElapsed: Long = SystemClock.elapsedRealtime(),
+    ): Long? {
+        return activeCodes(nowElapsed)
+            .flatMap { code -> windowsMillis.map { code.receivedAtElapsed + it - nowElapsed } }
+            .filter { it > 0L }
+            .minOrNull()
     }
 
     @Synchronized

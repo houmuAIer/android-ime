@@ -13,10 +13,11 @@ import com.kazumaproject.markdownhelperkeyboard.BuildConfig
  * [email-otp] 通知からワンタイムコードを拾って [OtpStore] に入れる。
  *
  * 保存先はメモリだけ。ネットワークにもディスクにも出さない。
- * 本文が伏せ字（Android 15 以降のセンシティブ通知の差し替え）で届いた場合は logcat に出す。
+ * 読むのは [ALLOWED_SOURCE_PACKAGES] の通知だけ（デバッグビルドでは adb のテスト通知も）。
+ * 本文が伏せ字（Android 15 以降のセンシティブ通知の差し替え）で届いた場合は
+ * logcat に出し、端末にも通知する。
  *
- * logcat のタグは [TAG]。デバッグビルドでは比較検証のため受け取った本文をそのまま出す。
- * リリースビルドではコードや本文を出さず、件数・長さ・伏せ字かどうかだけを出す。
+ * logcat のタグは [TAG]。ビルド種別にかかわらず本文は出さず、文字数とマスクしたコードだけを出す。
  */
 class OtpNotificationListenerService : NotificationListenerService() {
 
@@ -42,6 +43,8 @@ class OtpNotificationListenerService : NotificationListenerService() {
 
     private fun handle(sbn: StatusBarNotification, source: String) {
         if (sbn.packageName == packageName) return
+        // 許可リストにないアプリの通知は本文を読まない（ログにも出さない）
+        if (!isAllowedSource(sbn.packageName)) return
         val notification = sbn.notification ?: return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
@@ -49,32 +52,23 @@ class OtpNotificationListenerService : NotificationListenerService() {
         val body = fields.filterKeys { it != KEY_TITLE }.values.joinToString("\n")
         val title = fields[KEY_TITLE].orEmpty()
 
-        val redacted = fields.values.any { OtpExtractor.looksRedacted(it) }
+        val redactedFields = fields.filterValues { OtpExtractor.looksRedacted(it) }.keys
         val code = OtpExtractor.extract(body) ?: OtpExtractor.extract(title)
 
-        // 本文全体を出すのはデバッグビルドで「コード候補が見つかった通知」か「伏せ字で届いた通知」だけ。
-        // それ以外（とリリースビルド）はパッケージ名と文字数だけにする。
-        // パッケージによる除外はしない（テスト通知の com.android.shell も対象にする）。
-        if (BuildConfig.DEBUG && (code != null || redacted)) {
-            Log.d(
-                TAG,
-                "[$source] pkg=${sbn.packageName} id=${sbn.id} tag=${sbn.tag} " +
-                    "postTime=${sbn.postTime} category=${notification.category} fields=$fields"
-            )
-        } else {
-            Log.d(
-                TAG,
-                "[$source] pkg=${sbn.packageName} fieldLengths=${fields.mapValues { it.value.length }}"
-            )
-        }
+        // ビルド種別にかかわらず本文は出さない。パッケージ名と各欄の文字数だけ
+        Log.d(
+            TAG,
+            "[$source] pkg=${sbn.packageName} category=${notification.category} " +
+                "fieldLengths=${fields.mapValues { it.value.length }}"
+        )
 
-        if (redacted) {
+        if (redactedFields.isNotEmpty()) {
             Log.w(
                 TAG,
                 "REDACTED: notification body arrived hidden (sensitive content). " +
-                    "pkg=${sbn.packageName} id=${sbn.id} source=$source " +
-                    "text=\"${fields[KEY_TEXT].orEmpty()}\""
+                    "pkg=${sbn.packageName} source=$source fields=$redactedFields"
             )
+            OtpRedactionNotifier.notifyRedacted(this, sbn.packageName)
         }
 
         if (code == null) return
@@ -89,9 +83,15 @@ class OtpNotificationListenerService : NotificationListenerService() {
             nowElapsed = nowElapsed - ageMillis,
             nowWallClock = sbn.postTime,
         )
-        val shown = if (BuildConfig.DEBUG) code else "*".repeat(code.length)
-        Log.i(TAG, "OTP captured: code=$shown pkg=${sbn.packageName} postTime=${sbn.postTime}")
+        Log.i(
+            TAG,
+            "OTP captured: code=${"*".repeat(code.length)} (len=${code.length}) " +
+                "pkg=${sbn.packageName} postTime=${sbn.postTime}"
+        )
     }
+
+    private fun isAllowedSource(pkg: String): Boolean =
+        pkg in ALLOWED_SOURCE_PACKAGES || (BuildConfig.DEBUG && pkg == SHELL_PACKAGE)
 
     private fun collectTextFields(notification: Notification): Map<String, String> {
         val extras = notification.extras ?: Bundle.EMPTY
@@ -120,6 +120,15 @@ class OtpNotificationListenerService : NotificationListenerService() {
 
     companion object {
         const val TAG = "EmailOtp"
+
+        /** コードを拾う通知の送り元（Gmail と Google メッセージ） */
+        val ALLOWED_SOURCE_PACKAGES = setOf(
+            "com.google.android.gm",
+            "com.google.android.apps.messaging",
+        )
+
+        /** adb の cmd notification post の送り元。デバッグビルドでだけ許可する */
+        private const val SHELL_PACKAGE = "com.android.shell"
         private const val KEY_TITLE = "title"
         private const val KEY_TEXT = "text"
     }

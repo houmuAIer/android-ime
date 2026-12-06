@@ -3,6 +3,9 @@
     <string name="candidate_badge_calculation">[Calc]</string>
     <string name="candidate_badge_otp">[Code]</string>
     <string name="otp_notification_listener_label">One-time code from notifications</string>
+    <string name="otp_redacted_channel_name">Hidden one-time code notices</string>
+    <string name="otp_redacted_notice_title">Notification content was hidden</string>
+    <string name="otp_redacted_notice_text">A notification from %1$s arrived with its content hidden, so the one-time code could not be read.</string>
     <string name="candidate_badge_unit_conversion">[Convert]</string>
     <string name="candidate_badge_formula_unicode">[Text]</string>
     <string name="candidate_badge_formula_tex">[TeX]</string>
