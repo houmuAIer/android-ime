@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="candidate_badge_calculation">[計算]</string>
+    <string name="candidate_badge_otp">[コード]</string>
+    <string name="otp_notification_listener_label">通知のワンタイムコード</string>
     <string name="candidate_badge_unit_conversion">[換算]</string>
     <string name="candidate_badge_formula_unicode">[文字]</string>
     <string name="candidate_badge_formula_tex">[TeX]</string>

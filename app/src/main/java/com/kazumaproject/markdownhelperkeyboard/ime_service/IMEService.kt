@@ -210,6 +210,8 @@ import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TY
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_USER_DICTIONARY
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_USER_TEMPLATE
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_TEXT_MACRO
+import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_OTP
+import com.kazumaproject.markdownhelperkeyboard.otp.OtpStore
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.Candidate
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CandidateConversionSegment
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.ExactInputCandidatePromotionPolicy
@@ -1093,7 +1095,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         )
 
         val content = resolveCandidateStripContent(
-            candidates = currentCandidateStripCandidates,
+            candidates = withOtpCandidates(currentCandidateStripCandidates),
             candidatesShown = effectiveCandidatesShown,
             includeZeroQuery = true
         )
@@ -1132,6 +1134,53 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             content = content
         )
         applyCandidateStripPresentation(presentation)
+    }
+
+    /**
+     * [email-otp] 数字系の入力欄で、未確定文字がないとき、保持中のワンタイムコードを候補の先頭に足す。
+     * 未確定文字があるときは足さない（既存候補の position がずれて確定処理を壊さないため）。
+     */
+    private fun withOtpCandidates(candidates: List<Candidate>): List<Candidate> {
+        if (!isInputViewActive) return candidates
+        if (currentInputType !in otpInputTypes) return candidates
+        if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) return candidates
+        if (candidates.isNotEmpty() && candidates.isSelectionActionCandidates()) return candidates
+        val codes = OtpStore.activeCodes()
+        if (codes.isEmpty()) return candidates
+        val otpCandidates = codes.map { otp ->
+            Candidate(
+                string = otp.code,
+                type = CANDIDATE_TYPE_OTP,
+                length = otp.code.length.toUByte(),
+                score = 0,
+            )
+        }
+        val otpStrings = otpCandidates.map { it.string }.toSet()
+        return otpCandidates + candidates.filterNot {
+            it.type == CANDIDATE_TYPE_OTP || it.string in otpStrings
+        }
+    }
+
+    private fun commitOtpCandidate(candidate: Candidate) {
+        Timber.d("OTP candidate committed (len=%d)", candidate.string.length)
+        commitText(candidate.string, 1)
+        refreshCandidateStripContent()
+    }
+
+    /** [email-otp] 保持中コードの増減と、10分の期限切れに合わせて候補バーを描き直す */
+    private fun startOtpCandidateObserver() {
+        otpObserverJob?.cancel()
+        otpObserverJob = scope.launch {
+            OtpStore.codes.collectLatest { codes ->
+                if (isInputViewActive) refreshCandidateStripContent()
+                if (codes.isEmpty()) return@collectLatest
+                while (true) {
+                    val wait = OtpStore.millisUntilNextExpiry() ?: break
+                    delay(wait + 50L)
+                    if (isInputViewActive) refreshCandidateStripContent()
+                }
+            }
+        }
     }
 
     private fun isFullCandidateViewVisible(): Boolean {
@@ -1619,6 +1668,16 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
     private var isKeyboardSelectionPopupBackInvokedCallbackRegistered: Boolean = false
     private val suggestionProgressReasons = mutableSetOf<SuggestionProgressReason>()
     private var isInputViewActive: Boolean = false
+
+    /** [email-otp] ワンタイムコード候補を出す入力欄の種類（日付・時刻欄は除く） */
+    private val otpInputTypes = setOf(
+        InputTypeForIME.Number,
+        InputTypeForIME.NumberPassword,
+        InputTypeForIME.NumberSigned,
+        InputTypeForIME.NumberDecimal,
+        InputTypeForIME.Phone,
+    )
+    private var otpObserverJob: Job? = null
     private val _inputString = MutableStateFlow("")
     private val inputString = _inputString.asStateFlow()
     private var stringInTail = AtomicReference("")
@@ -2904,6 +2963,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         runtimeInputPreferenceListenerRegistered = true
         syncRuntimeInputPreferences()
         startKanaKanjiEngineLoad()
+        startOtpCandidateObserver()
 
         if (AppVariantConfig.hasGemma) {
             scope.launch {
@@ -11502,6 +11562,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
 
     private fun shouldShowCandidateLongPressActions(candidate: Candidate): Boolean {
         if (candidate.type == CANDIDATE_TYPE_TEXT_MACRO) return false
+        if (candidate.type == CANDIDATE_TYPE_OTP) return false
         return candidate.type == CANDIDATE_TYPE_LEARNED_DICTIONARY ||
             isNgWordEnable == true ||
             gemmaTranslationManager.isTranslationAvailable()
@@ -24050,6 +24111,10 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
         if (candidate.type == CANDIDATE_TYPE_TEXT_MACRO) {
             candidate.sourceId?.let(::executeTextMacro)
+            return
+        }
+        if (candidate.type == CANDIDATE_TYPE_OTP) {
+            commitOtpCandidate(candidate)
             return
         }
         if (

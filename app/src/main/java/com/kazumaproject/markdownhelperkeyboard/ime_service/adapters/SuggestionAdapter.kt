@@ -43,6 +43,7 @@ import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TY
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_USER_DICTIONARY
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_USER_TEMPLATE
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_TEXT_MACRO
+import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_OTP
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.Candidate
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.QWERTY_GLIDE_CANDIDATE_TYPE
 import com.kazumaproject.markdownhelperkeyboard.custom_keyboard.data.CustomKeyboardLayout
@@ -2224,6 +2225,8 @@ class SuggestionAdapter internal constructor(
             CANDIDATE_TYPE_USER_TEMPLATE ->
                 if (showDictionaryCandidateLabels) "[定型]" else ""
             CANDIDATE_TYPE_TEXT_MACRO -> "[マクロ]"
+            CANDIDATE_TYPE_OTP ->
+                holder.itemView.context.getString(R.string.candidate_badge_otp)
             /** 半角 **/
             (31).toByte() -> "[半]"
             /** 漢数字 **/

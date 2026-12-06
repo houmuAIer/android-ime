@@ -15,3 +15,6 @@ const val CANDIDATE_TYPE_FORMULA_TEX: Byte = 54
 
 /** [atok-style] カナ英数（キー数字・英字・時刻・日付）の候補。選んだものは学習する */
 const val CANDIDATE_TYPE_ATOK_EISU: Byte = 97
+
+/** [email-otp] 通知から拾ったワンタイムコード。タップでそのまま commitText する */
+const val CANDIDATE_TYPE_OTP: Byte = 98

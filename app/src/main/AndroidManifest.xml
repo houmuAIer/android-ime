@@ -4,6 +4,11 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- [email-otp] appops で許可されたときだけ、伏せ字にされていない通知本文を受け取るため。
+         通常のアプリには付与されない（signature/role 権限）。宣言するだけでは何も起きない -->
+    <uses-permission
+        android:name="android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
@@ -85,6 +90,17 @@
 
             <intent-filter>
                 <action android:name="android.view.InputMethod" />
+            </intent-filter>
+        </service>
+
+        <!-- [email-otp] 通知本文からワンタイムコードを拾ってメモリに保持する（ディスク保存なし） -->
+        <service
+            android:name=".otp.OtpNotificationListenerService"
+            android:exported="true"
+            android:label="@string/otp_notification_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
 
