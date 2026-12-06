@@ -211,6 +211,7 @@ import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TY
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_USER_TEMPLATE
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_TEXT_MACRO
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_OTP
+import com.kazumaproject.markdownhelperkeyboard.ime_service.logging.TextLogFormatter
 import com.kazumaproject.markdownhelperkeyboard.otp.OtpNotificationListenerService
 import com.kazumaproject.markdownhelperkeyboard.otp.OtpStore
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.Candidate
@@ -24162,7 +24163,8 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         position: Int,
         displayedCandidates: List<Candidate>
     ) {
-        Timber.d("setCandidateClick: $candidate")
+        // 候補の中身は出さない（OTP は常にマスク、その他は開発用フラグがオンのときだけ全文）
+        Timber.d("setCandidateClick: %s", TextLogFormatter.candidate(candidate))
         if (candidate.isZenzLiveLoadingSlot(insertString)) {
             Timber.d("Zenz live loading slot click ignored: input=%s", insertString)
             return

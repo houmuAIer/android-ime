@@ -34,6 +34,10 @@ android {
         versionCode 816
         versionName "1.7.123"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // 開発用: 候補・入力文字列の全文をデバッグログに出す。通常はオフ（長さと種類だけ）。
+        // オンにするときは明示的に -PverboseTextLogging=true を付けてビルドする
+        buildConfigField "boolean", "VERBOSE_TEXT_LOGGING",
+            (project.findProperty("verboseTextLogging")?.toString() == "true") ? "true" : "false"
     }
 
     dependenciesInfo {
