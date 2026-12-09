@@ -3007,6 +3007,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
         Timber.d("onCreate")
         com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuHistory.init(applicationContext)
+        purgeShortAtokEisuLearning()
         registerCrossWindowBlurListener()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             inlineAutofillController = InlineAutofillController(
@@ -18383,6 +18384,27 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
         floatingKeyboardBinding?.keyboardViewFloating?.setAtokBracketMode(bracketMode)
         updateAtokSymbolKeyState()
+    }
+
+    /**
+     * [atok-style] 英数字変換で学習してしまった3文字未満の英数字（か→A、か→2 など）を学習辞書から消す。
+     * 学習した語は変換の部品にも使われるため、残っていると「らか」→「らA」「ら2」のような候補が出る
+     */
+    private fun purgeShortAtokEisuLearning() {
+        if (!com.kazumaproject.core.atok.AtokStyle.ENABLED) return
+        ioScope.launch {
+            val entries = runCatching { learnRepository.allSuspend() }.getOrDefault(emptyList())
+            entries
+                .filter { entry ->
+                    com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuKanaCore.toKeyDigits(entry.input) != null &&
+                        entry.out.length < com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuKanaCore.MIN_SUGGESTION_LENGTH &&
+                        com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuCandidates
+                            .isTooShortEisu(entry.input, entry.out)
+                }
+                .forEach { entry ->
+                    runCatching { learnRepository.deleteByInputAndOutput(entry.input, entry.out) }
+                }
+        }
     }
 
     /** [atok-style] 左下キーの表示（絵文字・記号／カナ英数／後変換）を更新する **/
