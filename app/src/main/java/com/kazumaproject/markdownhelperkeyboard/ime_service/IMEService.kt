@@ -3006,6 +3006,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             }
         }
         Timber.d("onCreate")
+        com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuHistory.init(applicationContext)
         registerCrossWindowBlurListener()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             inlineAutofillController = InlineAutofillController(
@@ -4129,8 +4130,15 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         } else {
             emptyList()
         }
-        // カナ英数ポップアップで確定したもの（ADG・123・時刻・日付など）も学習済みとして先頭に出す
-        val preferred = (learnedOutputs + userWords)
+        // カナ英数ポップアップで確定したもの（ADG・123・時刻・日付など）も学習済みとして先頭に出す。
+        // ただし3文字未満の英数字（WA・92など）は出さず、以前に学習したものは学習辞書から消す
+        val shortEisu = learnedOutputs.filter {
+            com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuCandidates.isTooShortEisu(input, it)
+        }
+        shortEisu.forEach { out ->
+            runCatching { learnRepository.deleteByInputAndOutput(input, out) }
+        }
+        val preferred = (learnedOutputs.filterNot { it in shortEisu } + userWords)
             .filter { it.isNotEmpty() }
             .distinct()
         if (preferred.isEmpty()) return candidates
@@ -18410,10 +18418,16 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         return false
     }
 
-    /** [atok-style] カナ英数ポップアップで選んだ文字を確定する（学習して次回の予測に出す） **/
+    /**
+     * [atok-style] カナ英数ポップアップで選んだ文字を確定する（学習して次回の予測に出す）。
+     * 確定した英数字は記録し、次からは通常の候補欄にも出す（シークレットモード中は記録しない）
+     **/
     private fun atokCommitEisuCandidate(text: String, mainView: MainLayoutBinding) {
         val input = inputString.value
         if (input.isEmpty() || text.isEmpty()) return
+        if (!isPrivateMode) {
+            com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuHistory.record(text)
+        }
         setCandidateClick(
             candidate = Candidate(
                 string = text,
@@ -25066,10 +25080,12 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             }
 
             // [atok-style] カナ英数（ポップアップで選んだ英字・数字・時刻・日付）は自分で選んだ候補として学習し、
-            // 次回から予測・変換候補に出す
+            // 次回から予測・変換候補に出す（3文字未満の英数字は候補に出さないので学習しない）
             com.kazumaproject.markdownhelperkeyboard.converter.candidate.CANDIDATE_TYPE_ATOK_EISU.toInt() -> {
                 if (com.kazumaproject.core.atok.AtokStyle.ENABLED &&
-                    insertString.length == candidate.length.toInt()
+                    insertString.length == candidate.length.toInt() &&
+                    !com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuCandidates
+                        .isTooShortEisu(insertString, candidate.string)
                 ) {
                     recordCandidateLearning(
                         currentInputMode = currentInputMode,

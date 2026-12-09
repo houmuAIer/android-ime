@@ -8,6 +8,16 @@ package com.kazumaproject.markdownhelperkeyboard.atok
  */
 object AtokEisuKanaCore {
 
+    /** 通常の候補欄に英数字（キー数字・英字・時刻・日付）を出す最小の文字数 */
+    const val MIN_SUGGESTION_LENGTH = 3
+
+    /**
+     * 通常の候補欄に英数字候補を出してよいか。
+     * 過去に英数字変換で確定したことがあり、かつ3文字以上のものだけ出す。
+     */
+    fun isAllowedInSuggestion(text: String, committedBefore: (String) -> Boolean): Boolean =
+        text.length >= MIN_SUGGESTION_LENGTH && committedBefore(text)
+
     private val digitByKana: Map<Char, Char> = buildMap {
         fun row(chars: String, digit: Char) = chars.forEach { put(it, digit) }
         row("あいうえおぁぃぅぇぉゔ", '1')
@@ -85,34 +95,39 @@ object AtokEisuKanaCore {
      * @param english かな→英字の読み替え（本家スミレの対応表を渡す）
      * @param katakana かな→全角カタカナ
      * @param halfKatakana かな→半角カタカナ
+     * @param allowEisu 英数字候補（キー数字・英字・時刻・日付）を出すかの判定。
+     *   カタカナ（全角・半角）はこの判定にかかわらず出す
      */
     fun candidateStrings(
         input: String,
         english: (String) -> String,
         katakana: (String) -> String,
         halfKatakana: (String) -> String,
+        allowEisu: (String) -> Boolean = { true },
     ): List<String> {
         if (input.isEmpty()) return emptyList()
         val result = LinkedHashSet<String>()
         result.add(katakana(input))
         result.add(halfKatakana(input))
+        val eisu = LinkedHashSet<String>()
         val digits = toKeyDigits(input)
         if (digits != null) {
-            result.add(digits)
-            result.add(digits.toFullWidthAscii())
+            eisu.add(digits)
+            eisu.add(digits.toFullWidthAscii())
         }
         val en = english(input)
         if (en.isNotEmpty() && en.all { it in ' '..'~' }) {
-            result.add(en.uppercase())
-            result.add(en.lowercase())
-            result.add(en.uppercase().toFullWidthAscii())
-            result.add(en.lowercase().toFullWidthAscii())
+            eisu.add(en.uppercase())
+            eisu.add(en.lowercase())
+            eisu.add(en.uppercase().toFullWidthAscii())
+            eisu.add(en.lowercase().toFullWidthAscii())
         }
         if (digits != null) {
             val times = timeCandidates(digits) + dateCandidates(digits)
-            times.forEach { result.add(it) }
-            times.forEach { result.add(it.toFullWidthAscii()) }
+            times.forEach { eisu.add(it) }
+            times.forEach { eisu.add(it.toFullWidthAscii()) }
         }
+        eisu.filter(allowEisu).forEach { result.add(it) }
         result.remove(input)
         return result.toList()
     }

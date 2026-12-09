@@ -18,4 +18,14 @@ object AtokEisuCandidates {
             katakana = { it.hiraToKata() },
             halfKatakana = { it.toHankakuKatakana() },
         )
+
+    /** カナ英数で作られる英数字候補（キー数字・英字・時刻・日付。カタカナは含まない） */
+    fun eisuOutputs(input: String): Set<String> {
+        val (half, full) = popup(input)
+        return (half + full).toSet() - setOf(input.hiraToKata(), input.toHankakuKatakana())
+    }
+
+    /** 候補欄に出さない短い英数字か（3文字未満の英数字候補） */
+    fun isTooShortEisu(input: String, output: String): Boolean =
+        output.length < AtokEisuKanaCore.MIN_SUGGESTION_LENGTH && output in eisuOutputs(input)
 }

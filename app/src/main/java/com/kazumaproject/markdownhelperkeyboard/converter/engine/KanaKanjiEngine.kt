@@ -4372,7 +4372,8 @@ class KanaKanjiEngine {
 
         val sumireCandidates = listJapaneseCandidates + numbersConverted + temporalCandidates
         if (!com.kazumaproject.core.atok.AtokStyle.ENABLED) return sumireCandidates
-        // [atok-style] ATOK風のカナ英数候補（キー数字・英字・時刻、全角/半角）を先頭に置く
+        // [atok-style] ATOK風のカナ英数候補（キー数字・英字・時刻、全角/半角）を先頭に置く。
+        // 英数字は、過去に英数字変換で確定したことがある3文字以上のものだけ出す
         val atokCandidates = com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuKanaCore
             .candidateStrings(
                 input = input,
@@ -4382,6 +4383,12 @@ class KanaKanjiEngine {
                 },
                 katakana = { it.hiraToKata() },
                 halfKatakana = { it.toHankakuKatakana() },
+                allowEisu = { text ->
+                    com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuKanaCore.isAllowedInSuggestion(
+                        text,
+                        com.kazumaproject.markdownhelperkeyboard.atok.AtokEisuHistory::contains,
+                    )
+                },
             )
             .map { text ->
                 Candidate(
